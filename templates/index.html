@@ -1,0 +1,295 @@
+{% extends "base.html" %}
+
+{% block body %}
+<!-- ヘッダー -->
+<header class="app-header">
+    <div class="header-content">
+        <div class="header-left">
+            <div class="logo-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                    <path d="M2 17l10 5 10-5"/>
+                    <path d="M2 12l10 5 10-5"/>
+                </svg>
+            </div>
+            <div>
+                <h1>AI成果物・説明力養成システム</h1>
+                <p class="header-subtitle">Artifact Explanation Trainer</p>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="status-indicator {{ 'status-online' if ollama_status.available else 'status-offline' }}">
+                <span class="status-dot"></span>
+                <span>Ollama: {{ "接続中" if ollama_status.available else "未接続" }}</span>
+            </div>
+            <button class="btn-icon" id="resetBtn" title="セッションリセット">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                    <path d="M3 3v5h5"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+</header>
+
+<!-- メインコンテンツ（左右2カラム） -->
+<main class="main-container">
+    <!-- 左カラム：入力＆分析エリア -->
+    <section class="panel panel-left" id="inputPanel">
+        <div class="panel-header">
+            <h2>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"/>
+                    <path d="m21 21-4.3-4.3"/>
+                </svg>
+                入力 & 構造化分析
+            </h2>
+        </div>
+
+        <div class="panel-body">
+            <!-- 設定群 -->
+            <div class="settings-grid">
+                <!-- ペルソナ選択 -->
+                <div class="form-group">
+                    <label for="persona">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        レビュアー（ペルソナ）
+                    </label>
+                    <select id="persona" class="form-select">
+                        {% for key, p in personas.items() %}
+                        <option value="{{ key }}" {{ 'selected' if settings.get('persona') == key }}>{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- 開発工程 -->
+                <div class="form-group">
+                    <label for="phase">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        現在の開発工程
+                    </label>
+                    <select id="phase" class="form-select">
+                        {% for key, name in phases.items() %}
+                        <option value="{{ key }}" {{ 'selected' if settings.get('phase') == key }}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- 成果物の種類 -->
+                <div class="form-group">
+                    <label for="artifactType">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        成果物の種類
+                    </label>
+                    <select id="artifactType" class="form-select">
+                        {% for key, name in artifact_types.items() %}
+                        <option value="{{ key }}" {{ 'selected' if settings.get('artifact_type') == key }}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- モデル選択 -->
+                <div class="form-group">
+                    <label for="model">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+                        LLMモデル
+                    </label>
+                    <select id="model" class="form-select">
+                        {% if ollama_status.available %}
+                            {% for model_name in ollama_status.models %}
+                            <option value="{{ model_name }}" {{ 'selected' if model_name == default_model }}>{{ model_name }}</option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="{{ default_model }}">{{ default_model }} (未接続)</option>
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- 技術スタック -->
+            <div class="form-group">
+                <label for="techStack">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                    技術スタック
+                </label>
+                <input type="text" id="techStack" class="form-input"
+                       placeholder="例: Flask, Jinja2, Ollama, SQLite..."
+                       value="{{ settings.get('tech_stack', '') }}">
+            </div>
+
+            <!-- 前提条件 -->
+            <div class="form-group">
+                <label for="prerequisites">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    前提条件・背景
+                </label>
+                <textarea id="prerequisites" class="form-textarea" rows="3"
+                          placeholder="AIに何を作らせようとしたか、要件や背景を記述...">{{ settings.get('prerequisites', '') }}</textarea>
+            </div>
+
+            <!-- 入力モード切替 -->
+            <div class="mode-switcher">
+                <button class="mode-btn active" id="modeArtifact" type="button">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    コード/ドキュメント貼り付け
+                </button>
+                <button class="mode-btn" id="modeDescription" type="button">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    口頭説明モード（コード不要）
+                </button>
+                <input type="hidden" id="inputMode" value="artifact">
+            </div>
+            <div class="mode-hint" id="modeHint" style="display:none;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                コードの貼り付けが難しい場合はこのモードで。作ったものの目的・構造・判断を自分の言葉で書くだけで模擬レビューが始まります。
+            </div>
+
+            <!-- 対象成果物 -->
+            <div class="form-group">
+                <label for="artifactContent" id="artifactLabel">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    対象成果物
+                </label>
+                <textarea id="artifactContent" class="form-textarea form-textarea-large" rows="10"
+                          placeholder="コード、設計書、テスト仕様書などをここにペースト...">{{ settings.get('artifact_content', '') }}</textarea>
+            </div>
+
+            <!-- 分析開始ボタン -->
+            <button class="btn btn-primary btn-analyze" id="analyzeBtn" {{ 'disabled' if not ollama_status.available }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                </svg>
+                <span>構造化分析を開始</span>
+                <div class="btn-loader" id="analyzeLoader" style="display:none;">
+                    <div class="spinner"></div>
+                </div>
+            </button>
+
+            {% if not ollama_status.available %}
+            <div class="alert alert-warning">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                <span>{{ ollama_status.error }}</span>
+            </div>
+            {% endif %}
+
+            <!-- 分析結果表示エリア -->
+            <div class="analysis-result" id="analysisResult" style="{{ '' if is_analyzed else 'display:none;' }}">
+                <div class="analysis-header">
+                    <h3>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        分析結果
+                    </h3>
+                </div>
+                <div class="analysis-content" id="analysisContent">
+                    {{ analysis_result | safe if analysis_result else '' }}
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 右カラム：チャットエリア（タブ切替） -->
+    <section class="panel panel-right" id="chatPanel">
+        <!-- タブヘッダー -->
+        <div class="tab-header">
+            <button class="tab-btn active" id="tabReview" data-tab="review">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                模擬レビュー
+            </button>
+            <button class="tab-btn" id="tabFreeChat" data-tab="freechat">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                AIチャット
+                <span class="tab-badge">何でも聞ける</span>
+            </button>
+            <div class="tab-spacer"></div>
+            <div class="chat-persona-badge" id="chatPersonaBadge"></div>
+        </div>
+
+        <!-- 模擬レビュータブ -->
+        <div class="tab-content active" id="tabContentReview">
+            <div class="chat-container" id="chatContainer">
+                <div class="chat-placeholder" id="chatPlaceholder" style="{{ 'display:none;' if chat_history }}">
+                    <div class="placeholder-icon">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </div>
+                    <p>左パネルで成果物を入力し<br>「構造化分析を開始」をクリックすると<br>模擬レビューが始まります</p>
+                </div>
+                <div class="chat-messages" id="chatMessages">
+                    {% for msg in chat_history %}
+                    <div class="message message-{{ msg.role }}">
+                        <div class="message-avatar">
+                            {% if msg.role == 'assistant' %}
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>
+                            {% else %}
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            {% endif %}
+                        </div>
+                        <div class="message-content">
+                            <div class="message-role">{{ "レビュアー" if msg.role == 'assistant' else "あなた" }}</div>
+                            <div class="message-text">{{ msg.content }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="chat-input-area" id="chatInputArea" style="{{ '' if is_analyzed else 'display:none;' }}">
+                <div class="chat-input-wrapper">
+                    <textarea id="chatInput" class="chat-input" rows="3"
+                              placeholder="質問に対する回答を入力してください... (Ctrl+Enter で送信)"></textarea>
+                    <div class="chat-input-actions">
+                        <button class="btn btn-secondary btn-sm" id="nextQuestionBtn" title="次の質問へ">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+                            次の質問
+                        </button>
+                        <button class="btn btn-primary btn-sm" id="submitAnswerBtn">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                            回答を送信
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- AIチャットタブ -->
+        <div class="tab-content" id="tabContentFreechat">
+            <div class="freechat-container" id="freechatContainer">
+                <div class="chat-placeholder" id="freechatPlaceholder">
+                    <div class="placeholder-icon" style="opacity:0.5;">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    </div>
+                    <p style="color:var(--text-tertiary);">なんでも気軽に聞いてください！<br>
+                    <span style="font-size:0.8rem; color:var(--text-muted);">
+                    「Flaskのrouteってどう使うの？」<br>
+                    「この処理をもっとシンプルに書くには？」<br>
+                    「なぜセッション管理が必要なの？」など
+                    </span></p>
+                </div>
+                <div class="chat-messages" id="freechatMessages"></div>
+            </div>
+            <div class="chat-input-area freechat-input-area">
+                <div class="chat-input-wrapper">
+                    <textarea id="freechatInput" class="chat-input" rows="3"
+                              placeholder="何でも聞いてください... (Ctrl+Enter で送信)"></textarea>
+                    <div class="chat-input-actions">
+                        <button class="btn btn-secondary btn-sm" id="clearFreechatBtn" title="会話をクリア">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                            クリア
+                        </button>
+                        <button class="btn btn-primary btn-sm" id="sendFreechatBtn">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                            送信
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</main>
+
+<!-- ローディングオーバーレイ -->
+<div class="loading-overlay" id="loadingOverlay" style="display:none;">
+    <div class="loading-content">
+        <div class="loading-spinner"></div>
+        <p id="loadingText">AIが分析中です...</p>
+    </div>
+</div>
+{% endblock %}
